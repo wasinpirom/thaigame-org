@@ -1,0 +1,10 @@
+const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),os=require("node:os"),path=require("node:path");
+process.env.NODE_ENV="test";process.env.SESSION_SECRET="test-secret-that-is-safely-long-enough";process.env.ADMIN_EMAIL="admin@test.local";process.env.ADMIN_PASSWORD="admin-pass-123";
+const{createApp}=require("../src/app");const{deeplink,storeUrl}=require("../src/shop");
+test("deeplink and store URL guard",()=>{assert.equal(deeplink("https://qwpeg.com/g/abc/","https://www.gog.com/en/game/x?a=1"),"https://qwpeg.com/g/abc/?ulp=https%3A%2F%2Fwww.gog.com%2Fen%2Fgame%2Fx%3Fa%3D1");assert.equal(storeUrl("https://evil.com/gog.com"),"");assert.equal(storeUrl("https://www.gog.com/en/game/x"),"https://www.gog.com/en/game/x")});
+test("deal strip on public pages, /deals, click redirect, admin protected",async t=>{const dir=fs.mkdtempSync(path.join(os.tmpdir(),"tg-shop-")),app=createApp({storageDir:dir}),server=app.listen(0,"127.0.0.1");await new Promise(r=>server.once("listening",r));t.after(()=>{server.close();app.locals.db.close();fs.rmSync(dir,{recursive:true,force:true})});const base=`http://127.0.0.1:${server.address().port}`;
+ for(const p of ["/","/news","/jams","/about","/contact"]){const h=await (await fetch(base+p)).text();assert.match(h,/deal-strip/,p);assert.match(h,/rel="sponsored nofollow noopener"/,p)}
+ const d=await (await fetch(base+"/deals")).text();assert.match(d,/deal-grid--page/);assert.doesNotMatch(d,/class="container deal-strip"/);
+ const id=app.locals.db.prepare("SELECT id FROM shop_products LIMIT 1").get().id,r=await fetch(base+"/go/deal/"+id,{redirect:"manual"});assert.equal(r.status,302);assert.match(r.headers.get("location"),/^https:\/\/qwpeg\.com\/g\/q2orumsnydff1583b0860704a7278f\/\?ulp=https%3A%2F%2Fwww\.gog\.com/);
+ assert.equal(app.locals.db.prepare("SELECT clicks FROM shop_products WHERE id=?").get(id).clicks,1);
+ assert.equal((await fetch(base+"/admin/shop")).status,403);assert.match(await (await fetch(base+"/robots.txt")).text(),/Disallow: \/go\//)});

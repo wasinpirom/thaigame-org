@@ -12,6 +12,7 @@ const { init, Store } = require("./db");
 const H = require("./helpers");
 const { registerNews } = require("./news");
 const { registerJams } = require("./jams");
+const { registerShop } = require("./shop");
 const { startWorker } = require("./ai");
 const { KINDS } = require("./newsdb");
 
@@ -63,6 +64,7 @@ function createApp(options = {}) {
   app.post("/logout", csrf, (req, res) => req.session.destroy(() => { res.clearCookie("thaigame.sid"); res.redirect("/"); }));
 
   // ---------- AI news, videos, courses, Game Jams ----------
+  registerShop(app, { db, admin, csrf, flash });
   const worker = options.worker || startWorker(db, uploads);
   registerNews(app, { db, uploads, admin, csrf, flash, worker, siteUrl });
   registerJams(app, { db, admin, csrf, flash });
@@ -89,10 +91,10 @@ function createApp(options = {}) {
   app.get(/^\/en(\/.*)?$/, (req, res) => { const p = (req.params[0] || "").replace(/\/$/, ""); res.redirect(301, ["/about", "/terms", "/login"].includes(p) ? p : p === "/contact" ? "/contact" : "/"); });
   ["/register", "/dashboard", "/profile/edit"].forEach(p => app.get(p, (_q, r) => r.redirect(301, moved[p])));
 
-  app.get("/robots.txt", (_q, r) => r.type("text").send(`User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /login\nSitemap: ${siteUrl}/sitemap.xml\n`));
+  app.get("/robots.txt", (_q, r) => r.type("text").send(`User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /login\nDisallow: /go/\nSitemap: ${siteUrl}/sitemap.xml\n`));
   app.get("/sitemap.xml", (_q, r) => {
     const news = db.prepare("SELECT slug,updated_at FROM articles WHERE status='published' ORDER BY published_at DESC LIMIT 5000").all();
-    const fixed = ["", "/news", "/news?kind=thai_game", "/news?kind=devnews", "/jams", "/videos", "/learn", "/about", "/contact", "/terms"].map(p => `<url><loc>${H.esc(siteUrl + p)}</loc></url>`);
+    const fixed = ["", "/news", "/news?kind=thai_game", "/news?kind=devnews", "/jams", "/deals", "/videos", "/learn", "/about", "/contact", "/terms"].map(p => `<url><loc>${H.esc(siteUrl + p)}</loc></url>`);
     r.type("application/xml").send(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${fixed.join("")}${news.map(a => `<url><loc>${siteUrl}/news/${a.slug}</loc><lastmod>${a.updated_at.slice(0, 10)}</lastmod></url>`).join("")}</urlset>`);
   });
 
